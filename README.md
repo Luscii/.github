@@ -41,7 +41,7 @@ The workflow must run `release-drafter/release-drafter@v7` or later; v5 and v6 c
 ### Changing it
 
 1. Every merge to `main` updates a draft release (`Draft Release`, from the base itself).
-2. Publishing the draft tags `X.Y.Z` and moves `X`, `X.Y` and `latest` to its commit (`Release` → `Promote Release`). Each moves only when no newer version holds it: `1.2.1`, published after `1.3.0`, moves `1.2` and leaves `1` and `latest` alone. A published pre-release moves nothing.
+2. Publishing the draft tags `X.Y.Z` and moves `X`, `X.Y` and `latest` to its commit (`Release` → `Promote Release`). Each moves only when no newer version holds it: `1.2.1`, published after `1.3.0`, moves `1.2` and leaves `1` and `latest` alone. A pre-release moves nothing until it becomes a full release.
 
 A release runs the workflows of its own commit, so a fix branched from `1.0.1` or older needs `release.yml` and `promote-release.yml` from `main` first.
 
