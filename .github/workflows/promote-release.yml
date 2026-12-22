@@ -4,16 +4,12 @@ on:
     inputs:
       tag:
         type: string
-        description: 'The released tag name; only its name is used, to derive X and X.Y'
+        description: 'The released version (X.Y.Z), which decides the moving tags it takes over'
         required: true
       sha:
         type: string
         description: 'The released commit, which the moving tags point at'
         required: true
-      type:
-        description: Type of release
-        required: true
-        type: string
 
 # The job below states what it needs; this only stops the workflow from
 # inheriting the repository default. The caller has to grant contents: write.
@@ -31,47 +27,53 @@ jobs:
       - name: Clone Repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 1
           ref: ${{ inputs.sha }}
-      - name: Retrieve all tags
-        run: git fetch --prune --unshallow --tags
-      - name: Generate tags
-        id: tags
-        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
-        if: inputs.type == 'latest'
+      # 1.2.3 takes over 1.2, 1 and latest, each only when no newer version
+      # holds it: 1.2.1, published after 1.3.0, gets 1.2 and leaves 1 and
+      # latest alone. Drafts and pre-releases don't count.
+      - name: Move the tags
+        shell: bash # with pipefail, which the default shell lacks
         env:
-          # Never interpolate the tag into the script body: a tag name may
-          # contain quotes or backticks, and this step holds a write token.
+          # Never interpolate these into the script: a tag name may contain
+          # shell syntax, and this step holds a write token.
+          GH_TOKEN: ${{ github.token }}
           TAG: ${{ inputs.tag }}
-        with:
-          # "1.2.3" gives "1" and "1.2", the moving tags consumers pin (@1).
-          script: |
-            const version = process.env.TAG
-            const major = version.split('.')[0]
-            const minor = version.split('.')[1]
+          SHA: ${{ inputs.sha }}
+        run: |
+          number='(0|[1-9][0-9]*)' # SemVer: no leading zeros
+          semver="^$number\.$number\.$number$"
+          if [[ ! $TAG =~ $semver ]]; then
+            echo "::error::Release tag '$TAG' is not X.Y.Z, so no moving tag follows from it."
+            exit 1
+          fi
+          # Every page: a release left out here could lose its tag to an older one.
+          published=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" \
+            --jq '.[] | select((.draft or .prerelease) | not) | .tag_name')
+          # Checked again here: a re-run still carries the original event, and the
+          # release may have been withdrawn or made a pre-release since.
+          if ! grep -qxF "$TAG" <<<"$published"; then
+            echo "::error::$TAG is not a published full release (any more), so it takes over no tag."
+            exit 1
+          fi
+          # The same goes for the commit: the version may have been deleted and
+          # published again on another one. ^{} is the commit of an annotated tag.
+          released=$(git ls-remote origin "refs/tags/$TAG" "refs/tags/$TAG^{}" | tail -n 1 | cut -f 1)
+          if [[ $released != "$SHA" ]]; then
+            echo "::error::$TAG now points at ${released:-no commit}, not at $SHA, so this run moves no tag."
+            exit 1
+          fi
+          versions=$(grep -E "$semver" <<<"$published" | sort -V)
 
-            core.setOutput('major', major)
-            core.setOutput('minor', [major, minor].join('.'))
-      - name: Set tag - ${{ inputs.type }}
-        uses: rickstaa/action-create-tag@a1c7777fcb2fee4f19b0f283ba888afa11678b72 # v1.7.2
-        id: tag
-        with:
-          tag: ${{ inputs.type }}
-          force_push_tag: true
-          commit_sha: ${{ inputs.sha }}
-      - name: Set tag - Major
-        uses: rickstaa/action-create-tag@a1c7777fcb2fee4f19b0f283ba888afa11678b72 # v1.7.2
-        if: inputs.type == 'latest'
-        id: major
-        with:
-          tag: ${{ steps.tags.outputs.major }}
-          force_push_tag: true
-          commit_sha: ${{ inputs.sha }}
-      - name: Set tag - Minor
-        uses: rickstaa/action-create-tag@a1c7777fcb2fee4f19b0f283ba888afa11678b72 # v1.7.2
-        if: inputs.type == 'latest'
-        id: minor
-        with:
-          tag: ${{ steps.tags.outputs.minor }}
-          force_push_tag: true
-          commit_sha: ${{ inputs.sha }}
+          refs=()
+          for moving in "${TAG%.*}" "${TAG%%.*}" latest; do
+            for version in $versions; do # oldest first, so the last match is the newest
+              if [[ $moving == latest || $version == "$moving".* ]]; then newest=$version; fi
+            done
+            if [[ $newest == "$TAG" ]]; then
+              echo "$moving moves to $TAG"
+              refs+=("$SHA:refs/tags/$moving")
+            else
+              echo "$moving stays at $newest"
+            fi
+          done
+          if [[ ${#refs[@]} -gt 0 ]]; then git push --force --atomic origin "${refs[@]}"; fi
