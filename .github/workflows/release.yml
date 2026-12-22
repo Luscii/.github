@@ -4,10 +4,10 @@ on:
     types:
       - published
 
-# Promotions queue rather than cancel: the tags move in separate steps, so a
-# cancelled run could leave 1.0 short of its last patch, and nothing retries
-# it. GitHub keeps only the newest *pending* run per group, so a third release
-# published while one runs and one waits still replaces the waiting one.
+# Promotions queue rather than cancel: a cancelled run leaves the tags it
+# should have moved behind. GitHub keeps only the newest *pending* run per
+# group, so a third release published while one runs and one waits still
+# replaces the waiting one. Re-run that one: it only moves what it should.
 concurrency:
   group: ci-release
   cancel-in-progress: false
@@ -25,7 +25,6 @@ jobs:
     permissions:
       contents: write # to push the moving major/minor/latest tags
     with:
-      type: latest
       tag: ${{ github.event.release.tag_name }}
       # The commit the tag pointed at when the release was published.
       sha: ${{ github.sha }}

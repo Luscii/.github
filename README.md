@@ -41,7 +41,9 @@ The workflow must run `release-drafter/release-drafter@v7` or later; v5 and v6 c
 ### Changing it
 
 1. Every merge to `main` updates a draft release (`Draft Release`, from the base itself).
-2. Publishing the draft tags `X.Y.Z` and moves `X`, `X.Y` and `latest` to its commit (`Release` → `Promote Release`). A published pre-release moves nothing.
+2. Publishing the draft tags `X.Y.Z` and moves `X`, `X.Y` and `latest` to its commit (`Release` → `Promote Release`). Each moves only when no newer version holds it: `1.2.1`, published after `1.3.0`, moves `1.2` and leaves `1` and `latest` alone. A published pre-release moves nothing.
+
+A release runs the workflows of its own commit, so a fix branched from `1.0.1` or older needs `release.yml` and `promote-release.yml` from `main` first.
 
 A repository that pins `@1` picks up every `1.*` release. A breaking change to the base (a `feat!:` PR, or the `version: major` label) becomes `2`, which each repository adopts by moving its `_extends`.
 
@@ -49,7 +51,7 @@ PRs are labelled by [`.github/labeler.yml`](.github/labeler.yml), the same rules
 
 ## Version tags
 
-Luscii and OMRON repositories tag releases `X.Y.Z`, without a `v`: `1.4.2`, not `v1.4.2`. The release *name* keeps the `v` (`v1.4.2`); only the tag is bare. Repositories that others pin also move `X`, `X.Y` and `latest` to each full release, so a consumer pins `@1` (or `?ref=1` for a Terraform module).
+Luscii and OMRON repositories tag releases `X.Y.Z`, without a `v`: `1.4.2`, not `v1.4.2`. The release *name* keeps the `v` (`v1.4.2`); only the tag is bare. Repositories that others pin also move `X`, `X.Y` and `latest` to the newest full release each covers, so a consumer pins `@1` (or `?ref=1` for a Terraform module).
 
 **The one exception is a Go module.** Go only resolves module versions from `vX.Y.Z` tags (`go install …@v1.4.2`), so a Go module sets `tag-template: "v$RESOLVED_VERSION"`, and its moving tags are `vX` and `vX.Y`.
 
