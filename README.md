@@ -43,7 +43,7 @@ The workflow must run `release-drafter/release-drafter@v7` or later; v5 and v6 c
 1. Every merge to `main` updates a draft release (`Draft Release`, from the base itself).
 2. Publishing the draft tags `X.Y.Z` and moves `X`, `X.Y` and `latest` to its commit (`Release` → `Promote Release`). Each moves only when no newer version holds it: `1.2.1`, published after `1.3.0`, moves `1.2` and leaves `1` and `latest` alone. A pre-release moves nothing until it becomes a full release.
 
-A release runs the workflows of its own commit, so a fix branched from `1.0.1` or older needs `release.yml` and `promote-release.yml` from `main` first.
+A release runs the workflows of its own commit, not those on `main`. Before you release a fix branched from an older version, copy the whole `.github/workflows` folder from `main` if it differs. Otherwise GitHub can refuse to move the tags, or an outdated copy can take over tags that newer versions hold.
 
 A repository that pins `@1` picks up every `1.*` release. A breaking change to the base (a `feat!:` PR, or the `version: major` label) becomes `2`, which each repository adopts by moving its `_extends`.
 
