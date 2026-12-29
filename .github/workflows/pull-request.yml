@@ -15,9 +15,8 @@ concurrency:
 permissions: {}
 
 env:
-  # The release-drafter version the workflows pin, so the base is validated
-  # against the schema consumers on that version load it with.
-  RELEASE_DRAFTER_SHA: 978bb0b30c5ee8cdd332ced253758157150d43f0 # v7.10.0
+  # The release-drafter versions consumers run: v7.10.0 and v8.0.0.
+  RELEASE_DRAFTER_SHAS: 978bb0b30c5ee8cdd332ced253758157150d43f0 219950ee989b0cc9e6515de35a006bb6686309b7
   CHECK_JSONSCHEMA_VERSION: "0.39.0"
 
 jobs:
@@ -27,13 +26,22 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Release Drafter configuration against its schema
+      - name: Release Drafter configuration against its schemas
         run: |
-          curl -fsSL -o "$RUNNER_TEMP/release-drafter.schema.json" \
-            "https://raw.githubusercontent.com/release-drafter/release-drafter/${RELEASE_DRAFTER_SHA}/drafter/schema.json"
-          pipx run --spec "check-jsonschema==${CHECK_JSONSCHEMA_VERSION}" check-jsonschema \
-            --schemafile "$RUNNER_TEMP/release-drafter.schema.json" \
-            .github/release-drafter.yml
+          for sha in $RELEASE_DRAFTER_SHAS; do
+            curl -fsSL -o "$RUNNER_TEMP/release-drafter.$sha.json" \
+              "https://raw.githubusercontent.com/release-drafter/release-drafter/$sha/drafter/schema.json"
+            pipx run --spec "check-jsonschema==${CHECK_JSONSCHEMA_VERSION}" check-jsonschema \
+              --schemafile "$RUNNER_TEMP/release-drafter.$sha.json" \
+              .github/release-drafter.yml
+          done
+      # The schemas accept any text here, so they can't catch this.
+      - name: No template that only one version understands
+        run: |
+          if grep -nE '^(change|pr|commit|new-contributor)-template:' .github/release-drafter.yml; then
+            echo "::error::v7 and v8 use different variables in this template, so the base must not set it."
+            exit 1
+          fi
       - name: Workflows and Dependabot configuration
         run: |
           pipx run --spec "check-jsonschema==${CHECK_JSONSCHEMA_VERSION}" check-jsonschema \
